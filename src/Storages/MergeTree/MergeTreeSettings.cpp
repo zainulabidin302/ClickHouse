@@ -2283,6 +2283,19 @@ Merges still only combine parts that share the same set of projections. To backf
 use an explicit [MATERIALIZE PROJECTION](/sql-reference/statements/alter/projection.md/#materialize-projection). Projections
 are also created during INSERTs with [materialize_projections_on_insert](/operations/settings/merge-tree-settings.md/#materialize_projections_on_insert).
 )", 0) \
+    DECLARE(Bool, test_undocumented_mergetree_setting_for_ci_check, false, R"(
+TEMPORARY verification setting: intentionally NOT recorded in SettingsChangesHistory.cpp
+so 03999_stateless_settings_history flags it as a new undocumented MergeTree setting. Do not merge.
+)", 0) \
+    DECLARE(UInt64, test_mergetree_value_drift_for_ci_check, 42, R"(
+TEMPORARY verification setting: default is 42 but SettingsChangesHistory.cpp records new_value=99,
+so 03999_stateless_settings_history flags it as a MergeTree value drift. Do not merge.
+)", 0) \
+    DECLARE(Bool, test_style_wrong_block_for_ci_check, false, R"(
+TEMPORARY verification setting: recorded in the 26.6 block of SettingsChangesHistory.cpp
+(an older, non-current block) so the settings_changes_history style check flags it as not
+recorded under the current version block. Do not merge.
+)", 0) \
 
 #define MAKE_OBSOLETE_MERGE_TREE_SETTING(M, TYPE, NAME, DEFAULT) \
     M(TYPE, NAME, DEFAULT, "Obsolete setting, does nothing.", SettingsTierType::OBSOLETE)

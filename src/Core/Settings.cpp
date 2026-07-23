@@ -8615,6 +8615,10 @@ Name of the named collection used by the text AI functions (`aiGenerate`, `aiCla
     DECLARE(String, ai_function_embedding_default_credentials, "", R"(
 Name of the named collection used by `aiEmbed` when the call does not pass `credentials` in its parameter map. Empty means no default: such calls must pass `credentials` explicitly. `aiEmbed` takes `model` as a required positional argument, not from the named collection. Kept separate from `ai_function_text_default_credentials` because an embeddings endpoint differs from a chat one.
 )", EXPERIMENTAL) \
+    DECLARE(Bool, test_undocumented_new_setting_for_ci_check, false, R"(
+TEMPORARY verification setting: intentionally NOT recorded in SettingsChangesHistory.cpp
+so 03999_stateless_settings_history flags it as a new undocumented Session setting. Do not merge.
+)", 0) \
     /* ############ END OF EXPERIMENTAL FEATURES ############# */ \
     /* ####################################################### */ \
 

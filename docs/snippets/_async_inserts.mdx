@@ -83,7 +83,7 @@ Asynchronous inserts can be enabled for a particular user, or for a specific que
   ```
 
 <Note>
-Asynchronous inserts don't apply to `INSERT INTO ... SELECT` queries. When the insert contains a `SELECT` clause, the query is always executed synchronously regardless of the `async_insert` setting.
+`INSERT ... SELECT` is supported on the async path for eligible local queries when `async_insert = 1` and the entire result is a single block within `async_insert_max_data_size`. On that path the query always waits for the flush, regardless of `wait_for_async_insert` (fire-and-forget is not available for `INSERT ... SELECT`). The insert runs synchronously instead when the result spans more than one block, exceeds `async_insert_max_data_size`, is empty, runs inside a transaction (explicit or with `implicit_transaction = 1`), or uses non-parallel quorum (`insert_quorum` is set and `insert_quorum_parallel = 0`). Queries that actually run distributed, from a cluster source (for example `s3Cluster`), or across parallel replicas use their normal execution path rather than the async queue.
 </Note>
 
 ### Flushing buffers on shutdown {#flushing-buffers-on-shutdown}

@@ -1,4 +1,5 @@
 import copy
+import re
 
 from ci.defs.job_configs import JobConfigs
 from ci.jobs.scripts.clickhouse_version import CHVersion
@@ -19,6 +20,68 @@ if __name__ == "__main__":
         or []
     )
     info.store_kv_data("changed_files", changed_files)
+
+    # For the settings-history style check (check_style.py): when
+    # src/Core/SettingsChangesHistory.cpp changed in a PR or merge-queue run, record the
+    # names of the setting entries this change ADDS so the style check can verify each is
+    # recorded under the current version block. Only the setting names are stored (never the
+    # raw diff) to keep the pipeline `data` output small and free of user-authored free text
+    # (see the note further below about the GH Actions runner dropping outputs that match a
+    # secret pattern). Best-effort: a failure here must not break the hook that stores
+    # changed_files; the style check simply skips when nothing is stored.
+    settings_history_file = "src/Core/SettingsChangesHistory.cpp"
+    if (
+        info.pr_number or info.is_merge_queue_event
+    ) and settings_history_file in changed_files:
+        # Fail-close: when this file changed, the settings-history style check MUST be able to
+        # validate it. If the diff cannot be fetched, record the error so the style check fails
+        # rather than silently passing. Do not raise here: that would break the changed_files
+        # storage other merge-queue jobs depend on; the error is surfaced by the style check.
+        try:
+            # CI containers have no .git history, so fetch the file's patch via the GitHub
+            # API rather than `git diff`. In a merge-queue run PR_NUMBER is 0; the queue
+            # entry is built for exactly one PR, so use its linked PR number (same as
+            # GH.get_changed_files).
+            pr_number = info.pr_number
+            if pr_number <= 0 and info.is_merge_queue_event:
+                pr_number = info.linked_pr_number
+            if pr_number <= 0:
+                raise RuntimeError(
+                    "could not resolve the PR number for the settings-history diff"
+                )
+            # `.patch` is the unified diff for just this file (hunks only, no file header).
+            patch = Shell.get_output(
+                f"gh api repos/{info.repo_name}/pulls/{pr_number}/files --paginate "
+                f"--jq '.[] | select(.filename == \"{settings_history_file}\") | .patch'",
+                verbose=True,
+            )
+            if not patch.strip():
+                # The file is in changed_files but no patch came back (e.g. GitHub omits the
+                # patch for very large diffs). We cannot determine the changed settings, so
+                # fail closed instead of assuming there is nothing to check.
+                raise RuntimeError(
+                    f"empty patch returned for changed file {settings_history_file}"
+                )
+            entry_re = re.compile(r'^\s*\{\s*"([A-Za-z0-9_]+)"')
+            added, removed = set(), set()
+            for line in patch.splitlines():
+                if line.startswith("+") and not line.startswith("+++"):
+                    m = entry_re.match(line[1:])
+                    if m:
+                        added.add(m.group(1))
+                elif line.startswith("-") and not line.startswith("---"):
+                    m = entry_re.match(line[1:])
+                    if m:
+                        removed.add(m.group(1))
+            # Names in added lines only are genuine new settings or value-change entries;
+            # names in both added and removed lines are in-place edits of an existing entry
+            # (e.g. a reason-text fix) and need not be moved to the current version block.
+            changed_settings = sorted(added - removed)
+            info.store_kv_data("settings_history_changed_settings", changed_settings)
+            print(f"Stored settings-history changed settings: {changed_settings}")
+        except Exception as e:
+            info.store_kv_data("settings_history_fetch_error", str(e))
+            print(f"WARNING: failed to compute settings-history changed settings: {e}")
 
     # hack to get build digest
     some_build_job = copy.deepcopy(JobConfigs.build_jobs[0])
